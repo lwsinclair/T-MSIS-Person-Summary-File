@@ -1,0 +1,30 @@
+# Microsoft Office Files
+*.xlsx
+*.docx
+*.pptx
+
+# PDF Files
+*.pdf
+
+# SAS Logs and Listings
+*.log
+*.lst
+
+# SAS Data Sets and Catalogs
+*.sas7bdat
+*.sas7bcat
+*.sas7bmax
+*.sas7bitm
+
+# Temporary and Work Files
+sas7bdat/
+work/
+work.sas7bdat
+
+# Backups and Output
+*.bkp
+*.bak
+
+# OS Nuisance Files
+.DS_Store
+Thumbs.db
