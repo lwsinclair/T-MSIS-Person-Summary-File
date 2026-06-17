@@ -1,0 +1,8 @@
+{
+  "bundle": "t002_full_part_mos",
+  "source_file": "1_create_elig.sas.sas",
+  "source_blob_sha": "517f94c41827b8e7c116f9ff0b2e947b963e68e6",
+  "source_commit": "3885fddcd431f9bef78aaaf5abcb64940a38a7f3",
+  "tier": "real_data",
+  "notes": "Runs the %full_mos and %part_mos macros verbatim from 1_create_elig.sas, plus the full_bene derivation that combines them. The macros sum the months a beneficiary holds full vs partial benefits from RSTRCTD_BNFTS_CD_<m> and SSDI_IND_<m>. Original program passes these expressions through to Redshift via execute(...)by myrs; here they run in native PROC SQL against 4 mock TAF DE rows supplied as DATALINES. Mock column names use single-digit month suffixes (RSTRCTD_BNFTS_CD_1..._12) to match the macro's token expansion; only the data source and the surrounding SELECT differ from upstream."
+}

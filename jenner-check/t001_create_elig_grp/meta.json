@@ -1,0 +1,8 @@
+{
+  "bundle": "t001_create_elig_grp",
+  "source_file": "1_create_elig.sas.sas",
+  "source_blob_sha": "517f94c41827b8e7c116f9ff0b2e947b963e68e6",
+  "source_commit": "3885fddcd431f9bef78aaaf5abcb64940a38a7f3",
+  "tier": "real_data",
+  "notes": "Runs the %create_elig_grp macro verbatim from 1_create_elig.sas. The macro builds the monthly elig_grp_<m> CASE expressions that classify each beneficiary into S/M/A/C/O/D/N eligibility groups. Original program passes these through to Redshift via execute(...)by myrs; here the macro runs in native PROC SQL against 7 mock TAF DE rows (one per target class) supplied as DATALINES. Mock column names use single-digit month suffixes (ELGBLTY_GRP_CD_1..._12) to match the macro's token expansion; only the data source and the surrounding SELECT differ from upstream."
+}

@@ -1,0 +1,7 @@
+
+  Obs  msis_id  mco_mos  mco_comp_mos  mco_pccm_mos  mco_noncomp_mos
+-----  -------  -------  ------------  ------------  ---------------
+    1  P001          12            12             0                0
+    2  P002           6             0             6                0
+    3  P003          11             0             0               11
+

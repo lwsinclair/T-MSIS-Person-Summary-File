@@ -1,0 +1,572 @@
+/* ------------------------------------------------------------------ */
+/* Bundle t003 - managed care enrollment indicators + month counts     */
+/*                                                                     */
+/* The %MCO_CD and %ColSum macros below are taken verbatim from        */
+/* 2_create_mco_mos.sas in this repository. %MCO_CD builds the monthly */
+/* managed-care indicators (comprehensive / PCCM / non-comprehensive / */
+/* any) by taking GREATEST() over the 16 monthly MC plan-type slots,   */
+/* and %ColSum totals those indicators into month counts.              */
+/*                                                                     */
+/* Here the macros run natively in PROC SQL against a small sample of  */
+/* mock TAF managed-care rows. The macro bodies are unchanged. The     */
+/* original program computes the %ColSum totals in the same SELECT as  */
+/* %MCO_CD (valid in Redshift, which allows referencing column aliases */
+/* within one SELECT); for a standalone PROC SQL run the %MCO_CD       */
+/* indicators are produced in an inner SELECT and %ColSum is applied   */
+/* over it. Only the data source and that subquery boundary differ     */
+/* from upstream.                                                      */
+/* ------------------------------------------------------------------ */
+
+/* --- macros reproduced verbatim from 2_create_mco_mos.sas --- */
+%macro MCO_CD;
+/*create monthly indicators*/
+%do n = 1 %to 12;
+%let m= %sysfunc(putn(&n, z2));
+	greatest(
+		%do  j= 1 %to 16;
+		%let k= %sysfunc(putn(&j, z2));
+
+			case when MC_PLAN_TYPE_CD_&k._&m. in ('01','04','17','60','80') then 1.000 else 0 end
+			%if &J < 16 %then , ;
+
+		%end; /*end of j loop*/
+		) as mco_comp_&m. ,
+	
+	greatest(
+		%do  j= 1 %to 16;
+		%let k= %sysfunc(putn(&j, z2));
+
+			case when MC_PLAN_TYPE_CD_&k._&m. in ('02','03','70') then 1.000 else 0 end
+			%if &J < 16 %then , ;
+
+		%end; /*end of j loop*/
+		) as mco_pccm_&m. ,
+	
+	greatest(
+		%do  j= 1 %to 16;
+		%let k= %sysfunc(putn(&j, z2));
+
+			case when MC_PLAN_TYPE_CD_&k._&m. = '18' or 
+					  MC_PLAN_TYPE_CD_&k._&m. between '05' and '16' then 1.000 else 0 end
+			%if &J < 16 %then , ;
+
+		%end; /*end of j loop*/
+		) as mco_noncomp_&m. ,
+	
+	greatest(
+		%do  j= 1 %to 16;
+		%let k= %sysfunc(putn(&j, z2));
+
+			case when MC_PLAN_TYPE_CD_&k._&m. between '01' and '80' then 1.000 else 0 end
+			%if &J < 16 %then , ;
+
+		%end; /*end of j loop*/
+		) as mco_&m. ,
+	
+%end;/*end of n loop*/
+
+%mend;
+
+%macro ColSum(col,colname, n);
+/*count the numbers of months*/
+%do i = 1 %to &n;
+%let m= %sysfunc(putn(&i, z2));
+ 	&col._&m
+	%if &i < &n %then + ;
+%end; /* end of i loop*/
+	as &colname.
+
+%mend;
+
+
+/* --- sample of mock TAF managed-care rows (stand-in for medicaid.Taf_demog_elig_mngd_care_*) --- */
+/*     16 monthly plan-type slots x 12 months = 192 columns, mostly blank.                       */
+data mc_in;
+  length msis_id $8 submtg_state_cd $2
+    MC_PLAN_TYPE_CD_1_1 MC_PLAN_TYPE_CD_1_2 MC_PLAN_TYPE_CD_1_3 MC_PLAN_TYPE_CD_1_4 MC_PLAN_TYPE_CD_1_5 MC_PLAN_TYPE_CD_1_6 MC_PLAN_TYPE_CD_1_7 MC_PLAN_TYPE_CD_1_8
+    MC_PLAN_TYPE_CD_1_9 MC_PLAN_TYPE_CD_1_10 MC_PLAN_TYPE_CD_1_11 MC_PLAN_TYPE_CD_1_12 MC_PLAN_TYPE_CD_2_1 MC_PLAN_TYPE_CD_2_2 MC_PLAN_TYPE_CD_2_3 MC_PLAN_TYPE_CD_2_4
+    MC_PLAN_TYPE_CD_2_5 MC_PLAN_TYPE_CD_2_6 MC_PLAN_TYPE_CD_2_7 MC_PLAN_TYPE_CD_2_8 MC_PLAN_TYPE_CD_2_9 MC_PLAN_TYPE_CD_2_10 MC_PLAN_TYPE_CD_2_11 MC_PLAN_TYPE_CD_2_12
+    MC_PLAN_TYPE_CD_3_1 MC_PLAN_TYPE_CD_3_2 MC_PLAN_TYPE_CD_3_3 MC_PLAN_TYPE_CD_3_4 MC_PLAN_TYPE_CD_3_5 MC_PLAN_TYPE_CD_3_6 MC_PLAN_TYPE_CD_3_7 MC_PLAN_TYPE_CD_3_8
+    MC_PLAN_TYPE_CD_3_9 MC_PLAN_TYPE_CD_3_10 MC_PLAN_TYPE_CD_3_11 MC_PLAN_TYPE_CD_3_12 MC_PLAN_TYPE_CD_4_1 MC_PLAN_TYPE_CD_4_2 MC_PLAN_TYPE_CD_4_3 MC_PLAN_TYPE_CD_4_4
+    MC_PLAN_TYPE_CD_4_5 MC_PLAN_TYPE_CD_4_6 MC_PLAN_TYPE_CD_4_7 MC_PLAN_TYPE_CD_4_8 MC_PLAN_TYPE_CD_4_9 MC_PLAN_TYPE_CD_4_10 MC_PLAN_TYPE_CD_4_11 MC_PLAN_TYPE_CD_4_12
+    MC_PLAN_TYPE_CD_5_1 MC_PLAN_TYPE_CD_5_2 MC_PLAN_TYPE_CD_5_3 MC_PLAN_TYPE_CD_5_4 MC_PLAN_TYPE_CD_5_5 MC_PLAN_TYPE_CD_5_6 MC_PLAN_TYPE_CD_5_7 MC_PLAN_TYPE_CD_5_8
+    MC_PLAN_TYPE_CD_5_9 MC_PLAN_TYPE_CD_5_10 MC_PLAN_TYPE_CD_5_11 MC_PLAN_TYPE_CD_5_12 MC_PLAN_TYPE_CD_6_1 MC_PLAN_TYPE_CD_6_2 MC_PLAN_TYPE_CD_6_3 MC_PLAN_TYPE_CD_6_4
+    MC_PLAN_TYPE_CD_6_5 MC_PLAN_TYPE_CD_6_6 MC_PLAN_TYPE_CD_6_7 MC_PLAN_TYPE_CD_6_8 MC_PLAN_TYPE_CD_6_9 MC_PLAN_TYPE_CD_6_10 MC_PLAN_TYPE_CD_6_11 MC_PLAN_TYPE_CD_6_12
+    MC_PLAN_TYPE_CD_7_1 MC_PLAN_TYPE_CD_7_2 MC_PLAN_TYPE_CD_7_3 MC_PLAN_TYPE_CD_7_4 MC_PLAN_TYPE_CD_7_5 MC_PLAN_TYPE_CD_7_6 MC_PLAN_TYPE_CD_7_7 MC_PLAN_TYPE_CD_7_8
+    MC_PLAN_TYPE_CD_7_9 MC_PLAN_TYPE_CD_7_10 MC_PLAN_TYPE_CD_7_11 MC_PLAN_TYPE_CD_7_12 MC_PLAN_TYPE_CD_8_1 MC_PLAN_TYPE_CD_8_2 MC_PLAN_TYPE_CD_8_3 MC_PLAN_TYPE_CD_8_4
+    MC_PLAN_TYPE_CD_8_5 MC_PLAN_TYPE_CD_8_6 MC_PLAN_TYPE_CD_8_7 MC_PLAN_TYPE_CD_8_8 MC_PLAN_TYPE_CD_8_9 MC_PLAN_TYPE_CD_8_10 MC_PLAN_TYPE_CD_8_11 MC_PLAN_TYPE_CD_8_12
+    MC_PLAN_TYPE_CD_9_1 MC_PLAN_TYPE_CD_9_2 MC_PLAN_TYPE_CD_9_3 MC_PLAN_TYPE_CD_9_4 MC_PLAN_TYPE_CD_9_5 MC_PLAN_TYPE_CD_9_6 MC_PLAN_TYPE_CD_9_7 MC_PLAN_TYPE_CD_9_8
+    MC_PLAN_TYPE_CD_9_9 MC_PLAN_TYPE_CD_9_10 MC_PLAN_TYPE_CD_9_11 MC_PLAN_TYPE_CD_9_12 MC_PLAN_TYPE_CD_10_1 MC_PLAN_TYPE_CD_10_2 MC_PLAN_TYPE_CD_10_3 MC_PLAN_TYPE_CD_10_4
+    MC_PLAN_TYPE_CD_10_5 MC_PLAN_TYPE_CD_10_6 MC_PLAN_TYPE_CD_10_7 MC_PLAN_TYPE_CD_10_8 MC_PLAN_TYPE_CD_10_9 MC_PLAN_TYPE_CD_10_10 MC_PLAN_TYPE_CD_10_11 MC_PLAN_TYPE_CD_10_12
+    MC_PLAN_TYPE_CD_11_1 MC_PLAN_TYPE_CD_11_2 MC_PLAN_TYPE_CD_11_3 MC_PLAN_TYPE_CD_11_4 MC_PLAN_TYPE_CD_11_5 MC_PLAN_TYPE_CD_11_6 MC_PLAN_TYPE_CD_11_7 MC_PLAN_TYPE_CD_11_8
+    MC_PLAN_TYPE_CD_11_9 MC_PLAN_TYPE_CD_11_10 MC_PLAN_TYPE_CD_11_11 MC_PLAN_TYPE_CD_11_12 MC_PLAN_TYPE_CD_12_1 MC_PLAN_TYPE_CD_12_2 MC_PLAN_TYPE_CD_12_3 MC_PLAN_TYPE_CD_12_4
+    MC_PLAN_TYPE_CD_12_5 MC_PLAN_TYPE_CD_12_6 MC_PLAN_TYPE_CD_12_7 MC_PLAN_TYPE_CD_12_8 MC_PLAN_TYPE_CD_12_9 MC_PLAN_TYPE_CD_12_10 MC_PLAN_TYPE_CD_12_11 MC_PLAN_TYPE_CD_12_12
+    MC_PLAN_TYPE_CD_13_1 MC_PLAN_TYPE_CD_13_2 MC_PLAN_TYPE_CD_13_3 MC_PLAN_TYPE_CD_13_4 MC_PLAN_TYPE_CD_13_5 MC_PLAN_TYPE_CD_13_6 MC_PLAN_TYPE_CD_13_7 MC_PLAN_TYPE_CD_13_8
+    MC_PLAN_TYPE_CD_13_9 MC_PLAN_TYPE_CD_13_10 MC_PLAN_TYPE_CD_13_11 MC_PLAN_TYPE_CD_13_12 MC_PLAN_TYPE_CD_14_1 MC_PLAN_TYPE_CD_14_2 MC_PLAN_TYPE_CD_14_3 MC_PLAN_TYPE_CD_14_4
+    MC_PLAN_TYPE_CD_14_5 MC_PLAN_TYPE_CD_14_6 MC_PLAN_TYPE_CD_14_7 MC_PLAN_TYPE_CD_14_8 MC_PLAN_TYPE_CD_14_9 MC_PLAN_TYPE_CD_14_10 MC_PLAN_TYPE_CD_14_11 MC_PLAN_TYPE_CD_14_12
+    MC_PLAN_TYPE_CD_15_1 MC_PLAN_TYPE_CD_15_2 MC_PLAN_TYPE_CD_15_3 MC_PLAN_TYPE_CD_15_4 MC_PLAN_TYPE_CD_15_5 MC_PLAN_TYPE_CD_15_6 MC_PLAN_TYPE_CD_15_7 MC_PLAN_TYPE_CD_15_8
+    MC_PLAN_TYPE_CD_15_9 MC_PLAN_TYPE_CD_15_10 MC_PLAN_TYPE_CD_15_11 MC_PLAN_TYPE_CD_15_12 MC_PLAN_TYPE_CD_16_1 MC_PLAN_TYPE_CD_16_2 MC_PLAN_TYPE_CD_16_3 MC_PLAN_TYPE_CD_16_4
+    MC_PLAN_TYPE_CD_16_5 MC_PLAN_TYPE_CD_16_6 MC_PLAN_TYPE_CD_16_7 MC_PLAN_TYPE_CD_16_8 MC_PLAN_TYPE_CD_16_9 MC_PLAN_TYPE_CD_16_10 MC_PLAN_TYPE_CD_16_11 MC_PLAN_TYPE_CD_16_12 $2;
+  retain
+    MC_PLAN_TYPE_CD_1_1 MC_PLAN_TYPE_CD_1_2 MC_PLAN_TYPE_CD_1_3 MC_PLAN_TYPE_CD_1_4 MC_PLAN_TYPE_CD_1_5 MC_PLAN_TYPE_CD_1_6 MC_PLAN_TYPE_CD_1_7 MC_PLAN_TYPE_CD_1_8
+    MC_PLAN_TYPE_CD_1_9 MC_PLAN_TYPE_CD_1_10 MC_PLAN_TYPE_CD_1_11 MC_PLAN_TYPE_CD_1_12 MC_PLAN_TYPE_CD_2_1 MC_PLAN_TYPE_CD_2_2 MC_PLAN_TYPE_CD_2_3 MC_PLAN_TYPE_CD_2_4
+    MC_PLAN_TYPE_CD_2_5 MC_PLAN_TYPE_CD_2_6 MC_PLAN_TYPE_CD_2_7 MC_PLAN_TYPE_CD_2_8 MC_PLAN_TYPE_CD_2_9 MC_PLAN_TYPE_CD_2_10 MC_PLAN_TYPE_CD_2_11 MC_PLAN_TYPE_CD_2_12
+    MC_PLAN_TYPE_CD_3_1 MC_PLAN_TYPE_CD_3_2 MC_PLAN_TYPE_CD_3_3 MC_PLAN_TYPE_CD_3_4 MC_PLAN_TYPE_CD_3_5 MC_PLAN_TYPE_CD_3_6 MC_PLAN_TYPE_CD_3_7 MC_PLAN_TYPE_CD_3_8
+    MC_PLAN_TYPE_CD_3_9 MC_PLAN_TYPE_CD_3_10 MC_PLAN_TYPE_CD_3_11 MC_PLAN_TYPE_CD_3_12 MC_PLAN_TYPE_CD_4_1 MC_PLAN_TYPE_CD_4_2 MC_PLAN_TYPE_CD_4_3 MC_PLAN_TYPE_CD_4_4
+    MC_PLAN_TYPE_CD_4_5 MC_PLAN_TYPE_CD_4_6 MC_PLAN_TYPE_CD_4_7 MC_PLAN_TYPE_CD_4_8 MC_PLAN_TYPE_CD_4_9 MC_PLAN_TYPE_CD_4_10 MC_PLAN_TYPE_CD_4_11 MC_PLAN_TYPE_CD_4_12
+    MC_PLAN_TYPE_CD_5_1 MC_PLAN_TYPE_CD_5_2 MC_PLAN_TYPE_CD_5_3 MC_PLAN_TYPE_CD_5_4 MC_PLAN_TYPE_CD_5_5 MC_PLAN_TYPE_CD_5_6 MC_PLAN_TYPE_CD_5_7 MC_PLAN_TYPE_CD_5_8
+    MC_PLAN_TYPE_CD_5_9 MC_PLAN_TYPE_CD_5_10 MC_PLAN_TYPE_CD_5_11 MC_PLAN_TYPE_CD_5_12 MC_PLAN_TYPE_CD_6_1 MC_PLAN_TYPE_CD_6_2 MC_PLAN_TYPE_CD_6_3 MC_PLAN_TYPE_CD_6_4
+    MC_PLAN_TYPE_CD_6_5 MC_PLAN_TYPE_CD_6_6 MC_PLAN_TYPE_CD_6_7 MC_PLAN_TYPE_CD_6_8 MC_PLAN_TYPE_CD_6_9 MC_PLAN_TYPE_CD_6_10 MC_PLAN_TYPE_CD_6_11 MC_PLAN_TYPE_CD_6_12
+    MC_PLAN_TYPE_CD_7_1 MC_PLAN_TYPE_CD_7_2 MC_PLAN_TYPE_CD_7_3 MC_PLAN_TYPE_CD_7_4 MC_PLAN_TYPE_CD_7_5 MC_PLAN_TYPE_CD_7_6 MC_PLAN_TYPE_CD_7_7 MC_PLAN_TYPE_CD_7_8
+    MC_PLAN_TYPE_CD_7_9 MC_PLAN_TYPE_CD_7_10 MC_PLAN_TYPE_CD_7_11 MC_PLAN_TYPE_CD_7_12 MC_PLAN_TYPE_CD_8_1 MC_PLAN_TYPE_CD_8_2 MC_PLAN_TYPE_CD_8_3 MC_PLAN_TYPE_CD_8_4
+    MC_PLAN_TYPE_CD_8_5 MC_PLAN_TYPE_CD_8_6 MC_PLAN_TYPE_CD_8_7 MC_PLAN_TYPE_CD_8_8 MC_PLAN_TYPE_CD_8_9 MC_PLAN_TYPE_CD_8_10 MC_PLAN_TYPE_CD_8_11 MC_PLAN_TYPE_CD_8_12
+    MC_PLAN_TYPE_CD_9_1 MC_PLAN_TYPE_CD_9_2 MC_PLAN_TYPE_CD_9_3 MC_PLAN_TYPE_CD_9_4 MC_PLAN_TYPE_CD_9_5 MC_PLAN_TYPE_CD_9_6 MC_PLAN_TYPE_CD_9_7 MC_PLAN_TYPE_CD_9_8
+    MC_PLAN_TYPE_CD_9_9 MC_PLAN_TYPE_CD_9_10 MC_PLAN_TYPE_CD_9_11 MC_PLAN_TYPE_CD_9_12 MC_PLAN_TYPE_CD_10_1 MC_PLAN_TYPE_CD_10_2 MC_PLAN_TYPE_CD_10_3 MC_PLAN_TYPE_CD_10_4
+    MC_PLAN_TYPE_CD_10_5 MC_PLAN_TYPE_CD_10_6 MC_PLAN_TYPE_CD_10_7 MC_PLAN_TYPE_CD_10_8 MC_PLAN_TYPE_CD_10_9 MC_PLAN_TYPE_CD_10_10 MC_PLAN_TYPE_CD_10_11 MC_PLAN_TYPE_CD_10_12
+    MC_PLAN_TYPE_CD_11_1 MC_PLAN_TYPE_CD_11_2 MC_PLAN_TYPE_CD_11_3 MC_PLAN_TYPE_CD_11_4 MC_PLAN_TYPE_CD_11_5 MC_PLAN_TYPE_CD_11_6 MC_PLAN_TYPE_CD_11_7 MC_PLAN_TYPE_CD_11_8
+    MC_PLAN_TYPE_CD_11_9 MC_PLAN_TYPE_CD_11_10 MC_PLAN_TYPE_CD_11_11 MC_PLAN_TYPE_CD_11_12 MC_PLAN_TYPE_CD_12_1 MC_PLAN_TYPE_CD_12_2 MC_PLAN_TYPE_CD_12_3 MC_PLAN_TYPE_CD_12_4
+    MC_PLAN_TYPE_CD_12_5 MC_PLAN_TYPE_CD_12_6 MC_PLAN_TYPE_CD_12_7 MC_PLAN_TYPE_CD_12_8 MC_PLAN_TYPE_CD_12_9 MC_PLAN_TYPE_CD_12_10 MC_PLAN_TYPE_CD_12_11 MC_PLAN_TYPE_CD_12_12
+    MC_PLAN_TYPE_CD_13_1 MC_PLAN_TYPE_CD_13_2 MC_PLAN_TYPE_CD_13_3 MC_PLAN_TYPE_CD_13_4 MC_PLAN_TYPE_CD_13_5 MC_PLAN_TYPE_CD_13_6 MC_PLAN_TYPE_CD_13_7 MC_PLAN_TYPE_CD_13_8
+    MC_PLAN_TYPE_CD_13_9 MC_PLAN_TYPE_CD_13_10 MC_PLAN_TYPE_CD_13_11 MC_PLAN_TYPE_CD_13_12 MC_PLAN_TYPE_CD_14_1 MC_PLAN_TYPE_CD_14_2 MC_PLAN_TYPE_CD_14_3 MC_PLAN_TYPE_CD_14_4
+    MC_PLAN_TYPE_CD_14_5 MC_PLAN_TYPE_CD_14_6 MC_PLAN_TYPE_CD_14_7 MC_PLAN_TYPE_CD_14_8 MC_PLAN_TYPE_CD_14_9 MC_PLAN_TYPE_CD_14_10 MC_PLAN_TYPE_CD_14_11 MC_PLAN_TYPE_CD_14_12
+    MC_PLAN_TYPE_CD_15_1 MC_PLAN_TYPE_CD_15_2 MC_PLAN_TYPE_CD_15_3 MC_PLAN_TYPE_CD_15_4 MC_PLAN_TYPE_CD_15_5 MC_PLAN_TYPE_CD_15_6 MC_PLAN_TYPE_CD_15_7 MC_PLAN_TYPE_CD_15_8
+    MC_PLAN_TYPE_CD_15_9 MC_PLAN_TYPE_CD_15_10 MC_PLAN_TYPE_CD_15_11 MC_PLAN_TYPE_CD_15_12 MC_PLAN_TYPE_CD_16_1 MC_PLAN_TYPE_CD_16_2 MC_PLAN_TYPE_CD_16_3 MC_PLAN_TYPE_CD_16_4
+    MC_PLAN_TYPE_CD_16_5 MC_PLAN_TYPE_CD_16_6 MC_PLAN_TYPE_CD_16_7 MC_PLAN_TYPE_CD_16_8 MC_PLAN_TYPE_CD_16_9 MC_PLAN_TYPE_CD_16_10 MC_PLAN_TYPE_CD_16_11 MC_PLAN_TYPE_CD_16_12 '  ';
+  submtg_state_cd='01';
+  msis_id='P001';
+  MC_PLAN_TYPE_CD_1_1='01';
+  MC_PLAN_TYPE_CD_1_2='01';
+  MC_PLAN_TYPE_CD_1_3='01';
+  MC_PLAN_TYPE_CD_1_4='01';
+  MC_PLAN_TYPE_CD_1_5='01';
+  MC_PLAN_TYPE_CD_1_6='01';
+  MC_PLAN_TYPE_CD_1_7='01';
+  MC_PLAN_TYPE_CD_1_8='01';
+  MC_PLAN_TYPE_CD_1_9='01';
+  MC_PLAN_TYPE_CD_1_10='01';
+  MC_PLAN_TYPE_CD_1_11='01';
+  MC_PLAN_TYPE_CD_1_12='01';
+  output;
+  msis_id='P002';
+  MC_PLAN_TYPE_CD_1_1='  ';
+  MC_PLAN_TYPE_CD_1_2='  ';
+  MC_PLAN_TYPE_CD_1_3='  ';
+  MC_PLAN_TYPE_CD_1_4='  ';
+  MC_PLAN_TYPE_CD_1_5='  ';
+  MC_PLAN_TYPE_CD_1_6='  ';
+  MC_PLAN_TYPE_CD_1_7='  ';
+  MC_PLAN_TYPE_CD_1_8='  ';
+  MC_PLAN_TYPE_CD_1_9='  ';
+  MC_PLAN_TYPE_CD_1_10='  ';
+  MC_PLAN_TYPE_CD_1_11='  ';
+  MC_PLAN_TYPE_CD_1_12='  ';
+  MC_PLAN_TYPE_CD_2_1='  ';
+  MC_PLAN_TYPE_CD_2_2='  ';
+  MC_PLAN_TYPE_CD_2_3='  ';
+  MC_PLAN_TYPE_CD_2_4='  ';
+  MC_PLAN_TYPE_CD_2_5='  ';
+  MC_PLAN_TYPE_CD_2_6='  ';
+  MC_PLAN_TYPE_CD_2_7='  ';
+  MC_PLAN_TYPE_CD_2_8='  ';
+  MC_PLAN_TYPE_CD_2_9='  ';
+  MC_PLAN_TYPE_CD_2_10='  ';
+  MC_PLAN_TYPE_CD_2_11='  ';
+  MC_PLAN_TYPE_CD_2_12='  ';
+  MC_PLAN_TYPE_CD_3_1='  ';
+  MC_PLAN_TYPE_CD_3_2='  ';
+  MC_PLAN_TYPE_CD_3_3='  ';
+  MC_PLAN_TYPE_CD_3_4='  ';
+  MC_PLAN_TYPE_CD_3_5='  ';
+  MC_PLAN_TYPE_CD_3_6='  ';
+  MC_PLAN_TYPE_CD_3_7='  ';
+  MC_PLAN_TYPE_CD_3_8='  ';
+  MC_PLAN_TYPE_CD_3_9='  ';
+  MC_PLAN_TYPE_CD_3_10='  ';
+  MC_PLAN_TYPE_CD_3_11='  ';
+  MC_PLAN_TYPE_CD_3_12='  ';
+  MC_PLAN_TYPE_CD_4_1='  ';
+  MC_PLAN_TYPE_CD_4_2='  ';
+  MC_PLAN_TYPE_CD_4_3='  ';
+  MC_PLAN_TYPE_CD_4_4='  ';
+  MC_PLAN_TYPE_CD_4_5='  ';
+  MC_PLAN_TYPE_CD_4_6='  ';
+  MC_PLAN_TYPE_CD_4_7='  ';
+  MC_PLAN_TYPE_CD_4_8='  ';
+  MC_PLAN_TYPE_CD_4_9='  ';
+  MC_PLAN_TYPE_CD_4_10='  ';
+  MC_PLAN_TYPE_CD_4_11='  ';
+  MC_PLAN_TYPE_CD_4_12='  ';
+  MC_PLAN_TYPE_CD_5_1='  ';
+  MC_PLAN_TYPE_CD_5_2='  ';
+  MC_PLAN_TYPE_CD_5_3='  ';
+  MC_PLAN_TYPE_CD_5_4='  ';
+  MC_PLAN_TYPE_CD_5_5='  ';
+  MC_PLAN_TYPE_CD_5_6='  ';
+  MC_PLAN_TYPE_CD_5_7='  ';
+  MC_PLAN_TYPE_CD_5_8='  ';
+  MC_PLAN_TYPE_CD_5_9='  ';
+  MC_PLAN_TYPE_CD_5_10='  ';
+  MC_PLAN_TYPE_CD_5_11='  ';
+  MC_PLAN_TYPE_CD_5_12='  ';
+  MC_PLAN_TYPE_CD_6_1='  ';
+  MC_PLAN_TYPE_CD_6_2='  ';
+  MC_PLAN_TYPE_CD_6_3='  ';
+  MC_PLAN_TYPE_CD_6_4='  ';
+  MC_PLAN_TYPE_CD_6_5='  ';
+  MC_PLAN_TYPE_CD_6_6='  ';
+  MC_PLAN_TYPE_CD_6_7='  ';
+  MC_PLAN_TYPE_CD_6_8='  ';
+  MC_PLAN_TYPE_CD_6_9='  ';
+  MC_PLAN_TYPE_CD_6_10='  ';
+  MC_PLAN_TYPE_CD_6_11='  ';
+  MC_PLAN_TYPE_CD_6_12='  ';
+  MC_PLAN_TYPE_CD_7_1='  ';
+  MC_PLAN_TYPE_CD_7_2='  ';
+  MC_PLAN_TYPE_CD_7_3='  ';
+  MC_PLAN_TYPE_CD_7_4='  ';
+  MC_PLAN_TYPE_CD_7_5='  ';
+  MC_PLAN_TYPE_CD_7_6='  ';
+  MC_PLAN_TYPE_CD_7_7='  ';
+  MC_PLAN_TYPE_CD_7_8='  ';
+  MC_PLAN_TYPE_CD_7_9='  ';
+  MC_PLAN_TYPE_CD_7_10='  ';
+  MC_PLAN_TYPE_CD_7_11='  ';
+  MC_PLAN_TYPE_CD_7_12='  ';
+  MC_PLAN_TYPE_CD_8_1='  ';
+  MC_PLAN_TYPE_CD_8_2='  ';
+  MC_PLAN_TYPE_CD_8_3='  ';
+  MC_PLAN_TYPE_CD_8_4='  ';
+  MC_PLAN_TYPE_CD_8_5='  ';
+  MC_PLAN_TYPE_CD_8_6='  ';
+  MC_PLAN_TYPE_CD_8_7='  ';
+  MC_PLAN_TYPE_CD_8_8='  ';
+  MC_PLAN_TYPE_CD_8_9='  ';
+  MC_PLAN_TYPE_CD_8_10='  ';
+  MC_PLAN_TYPE_CD_8_11='  ';
+  MC_PLAN_TYPE_CD_8_12='  ';
+  MC_PLAN_TYPE_CD_9_1='  ';
+  MC_PLAN_TYPE_CD_9_2='  ';
+  MC_PLAN_TYPE_CD_9_3='  ';
+  MC_PLAN_TYPE_CD_9_4='  ';
+  MC_PLAN_TYPE_CD_9_5='  ';
+  MC_PLAN_TYPE_CD_9_6='  ';
+  MC_PLAN_TYPE_CD_9_7='  ';
+  MC_PLAN_TYPE_CD_9_8='  ';
+  MC_PLAN_TYPE_CD_9_9='  ';
+  MC_PLAN_TYPE_CD_9_10='  ';
+  MC_PLAN_TYPE_CD_9_11='  ';
+  MC_PLAN_TYPE_CD_9_12='  ';
+  MC_PLAN_TYPE_CD_10_1='  ';
+  MC_PLAN_TYPE_CD_10_2='  ';
+  MC_PLAN_TYPE_CD_10_3='  ';
+  MC_PLAN_TYPE_CD_10_4='  ';
+  MC_PLAN_TYPE_CD_10_5='  ';
+  MC_PLAN_TYPE_CD_10_6='  ';
+  MC_PLAN_TYPE_CD_10_7='  ';
+  MC_PLAN_TYPE_CD_10_8='  ';
+  MC_PLAN_TYPE_CD_10_9='  ';
+  MC_PLAN_TYPE_CD_10_10='  ';
+  MC_PLAN_TYPE_CD_10_11='  ';
+  MC_PLAN_TYPE_CD_10_12='  ';
+  MC_PLAN_TYPE_CD_11_1='  ';
+  MC_PLAN_TYPE_CD_11_2='  ';
+  MC_PLAN_TYPE_CD_11_3='  ';
+  MC_PLAN_TYPE_CD_11_4='  ';
+  MC_PLAN_TYPE_CD_11_5='  ';
+  MC_PLAN_TYPE_CD_11_6='  ';
+  MC_PLAN_TYPE_CD_11_7='  ';
+  MC_PLAN_TYPE_CD_11_8='  ';
+  MC_PLAN_TYPE_CD_11_9='  ';
+  MC_PLAN_TYPE_CD_11_10='  ';
+  MC_PLAN_TYPE_CD_11_11='  ';
+  MC_PLAN_TYPE_CD_11_12='  ';
+  MC_PLAN_TYPE_CD_12_1='  ';
+  MC_PLAN_TYPE_CD_12_2='  ';
+  MC_PLAN_TYPE_CD_12_3='  ';
+  MC_PLAN_TYPE_CD_12_4='  ';
+  MC_PLAN_TYPE_CD_12_5='  ';
+  MC_PLAN_TYPE_CD_12_6='  ';
+  MC_PLAN_TYPE_CD_12_7='  ';
+  MC_PLAN_TYPE_CD_12_8='  ';
+  MC_PLAN_TYPE_CD_12_9='  ';
+  MC_PLAN_TYPE_CD_12_10='  ';
+  MC_PLAN_TYPE_CD_12_11='  ';
+  MC_PLAN_TYPE_CD_12_12='  ';
+  MC_PLAN_TYPE_CD_13_1='  ';
+  MC_PLAN_TYPE_CD_13_2='  ';
+  MC_PLAN_TYPE_CD_13_3='  ';
+  MC_PLAN_TYPE_CD_13_4='  ';
+  MC_PLAN_TYPE_CD_13_5='  ';
+  MC_PLAN_TYPE_CD_13_6='  ';
+  MC_PLAN_TYPE_CD_13_7='  ';
+  MC_PLAN_TYPE_CD_13_8='  ';
+  MC_PLAN_TYPE_CD_13_9='  ';
+  MC_PLAN_TYPE_CD_13_10='  ';
+  MC_PLAN_TYPE_CD_13_11='  ';
+  MC_PLAN_TYPE_CD_13_12='  ';
+  MC_PLAN_TYPE_CD_14_1='  ';
+  MC_PLAN_TYPE_CD_14_2='  ';
+  MC_PLAN_TYPE_CD_14_3='  ';
+  MC_PLAN_TYPE_CD_14_4='  ';
+  MC_PLAN_TYPE_CD_14_5='  ';
+  MC_PLAN_TYPE_CD_14_6='  ';
+  MC_PLAN_TYPE_CD_14_7='  ';
+  MC_PLAN_TYPE_CD_14_8='  ';
+  MC_PLAN_TYPE_CD_14_9='  ';
+  MC_PLAN_TYPE_CD_14_10='  ';
+  MC_PLAN_TYPE_CD_14_11='  ';
+  MC_PLAN_TYPE_CD_14_12='  ';
+  MC_PLAN_TYPE_CD_15_1='  ';
+  MC_PLAN_TYPE_CD_15_2='  ';
+  MC_PLAN_TYPE_CD_15_3='  ';
+  MC_PLAN_TYPE_CD_15_4='  ';
+  MC_PLAN_TYPE_CD_15_5='  ';
+  MC_PLAN_TYPE_CD_15_6='  ';
+  MC_PLAN_TYPE_CD_15_7='  ';
+  MC_PLAN_TYPE_CD_15_8='  ';
+  MC_PLAN_TYPE_CD_15_9='  ';
+  MC_PLAN_TYPE_CD_15_10='  ';
+  MC_PLAN_TYPE_CD_15_11='  ';
+  MC_PLAN_TYPE_CD_15_12='  ';
+  MC_PLAN_TYPE_CD_16_1='  ';
+  MC_PLAN_TYPE_CD_16_2='  ';
+  MC_PLAN_TYPE_CD_16_3='  ';
+  MC_PLAN_TYPE_CD_16_4='  ';
+  MC_PLAN_TYPE_CD_16_5='  ';
+  MC_PLAN_TYPE_CD_16_6='  ';
+  MC_PLAN_TYPE_CD_16_7='  ';
+  MC_PLAN_TYPE_CD_16_8='  ';
+  MC_PLAN_TYPE_CD_16_9='  ';
+  MC_PLAN_TYPE_CD_16_10='  ';
+  MC_PLAN_TYPE_CD_16_11='  ';
+  MC_PLAN_TYPE_CD_16_12='  ';
+  MC_PLAN_TYPE_CD_1_1='02';
+  MC_PLAN_TYPE_CD_1_2='02';
+  MC_PLAN_TYPE_CD_1_3='02';
+  MC_PLAN_TYPE_CD_1_4='02';
+  MC_PLAN_TYPE_CD_1_5='02';
+  MC_PLAN_TYPE_CD_1_6='02';
+  output;
+  msis_id='P003';
+  MC_PLAN_TYPE_CD_1_1='  ';
+  MC_PLAN_TYPE_CD_1_2='  ';
+  MC_PLAN_TYPE_CD_1_3='  ';
+  MC_PLAN_TYPE_CD_1_4='  ';
+  MC_PLAN_TYPE_CD_1_5='  ';
+  MC_PLAN_TYPE_CD_1_6='  ';
+  MC_PLAN_TYPE_CD_1_7='  ';
+  MC_PLAN_TYPE_CD_1_8='  ';
+  MC_PLAN_TYPE_CD_1_9='  ';
+  MC_PLAN_TYPE_CD_1_10='  ';
+  MC_PLAN_TYPE_CD_1_11='  ';
+  MC_PLAN_TYPE_CD_1_12='  ';
+  MC_PLAN_TYPE_CD_2_1='  ';
+  MC_PLAN_TYPE_CD_2_2='  ';
+  MC_PLAN_TYPE_CD_2_3='  ';
+  MC_PLAN_TYPE_CD_2_4='  ';
+  MC_PLAN_TYPE_CD_2_5='  ';
+  MC_PLAN_TYPE_CD_2_6='  ';
+  MC_PLAN_TYPE_CD_2_7='  ';
+  MC_PLAN_TYPE_CD_2_8='  ';
+  MC_PLAN_TYPE_CD_2_9='  ';
+  MC_PLAN_TYPE_CD_2_10='  ';
+  MC_PLAN_TYPE_CD_2_11='  ';
+  MC_PLAN_TYPE_CD_2_12='  ';
+  MC_PLAN_TYPE_CD_3_1='  ';
+  MC_PLAN_TYPE_CD_3_2='  ';
+  MC_PLAN_TYPE_CD_3_3='  ';
+  MC_PLAN_TYPE_CD_3_4='  ';
+  MC_PLAN_TYPE_CD_3_5='  ';
+  MC_PLAN_TYPE_CD_3_6='  ';
+  MC_PLAN_TYPE_CD_3_7='  ';
+  MC_PLAN_TYPE_CD_3_8='  ';
+  MC_PLAN_TYPE_CD_3_9='  ';
+  MC_PLAN_TYPE_CD_3_10='  ';
+  MC_PLAN_TYPE_CD_3_11='  ';
+  MC_PLAN_TYPE_CD_3_12='  ';
+  MC_PLAN_TYPE_CD_4_1='  ';
+  MC_PLAN_TYPE_CD_4_2='  ';
+  MC_PLAN_TYPE_CD_4_3='  ';
+  MC_PLAN_TYPE_CD_4_4='  ';
+  MC_PLAN_TYPE_CD_4_5='  ';
+  MC_PLAN_TYPE_CD_4_6='  ';
+  MC_PLAN_TYPE_CD_4_7='  ';
+  MC_PLAN_TYPE_CD_4_8='  ';
+  MC_PLAN_TYPE_CD_4_9='  ';
+  MC_PLAN_TYPE_CD_4_10='  ';
+  MC_PLAN_TYPE_CD_4_11='  ';
+  MC_PLAN_TYPE_CD_4_12='  ';
+  MC_PLAN_TYPE_CD_5_1='  ';
+  MC_PLAN_TYPE_CD_5_2='  ';
+  MC_PLAN_TYPE_CD_5_3='  ';
+  MC_PLAN_TYPE_CD_5_4='  ';
+  MC_PLAN_TYPE_CD_5_5='  ';
+  MC_PLAN_TYPE_CD_5_6='  ';
+  MC_PLAN_TYPE_CD_5_7='  ';
+  MC_PLAN_TYPE_CD_5_8='  ';
+  MC_PLAN_TYPE_CD_5_9='  ';
+  MC_PLAN_TYPE_CD_5_10='  ';
+  MC_PLAN_TYPE_CD_5_11='  ';
+  MC_PLAN_TYPE_CD_5_12='  ';
+  MC_PLAN_TYPE_CD_6_1='  ';
+  MC_PLAN_TYPE_CD_6_2='  ';
+  MC_PLAN_TYPE_CD_6_3='  ';
+  MC_PLAN_TYPE_CD_6_4='  ';
+  MC_PLAN_TYPE_CD_6_5='  ';
+  MC_PLAN_TYPE_CD_6_6='  ';
+  MC_PLAN_TYPE_CD_6_7='  ';
+  MC_PLAN_TYPE_CD_6_8='  ';
+  MC_PLAN_TYPE_CD_6_9='  ';
+  MC_PLAN_TYPE_CD_6_10='  ';
+  MC_PLAN_TYPE_CD_6_11='  ';
+  MC_PLAN_TYPE_CD_6_12='  ';
+  MC_PLAN_TYPE_CD_7_1='  ';
+  MC_PLAN_TYPE_CD_7_2='  ';
+  MC_PLAN_TYPE_CD_7_3='  ';
+  MC_PLAN_TYPE_CD_7_4='  ';
+  MC_PLAN_TYPE_CD_7_5='  ';
+  MC_PLAN_TYPE_CD_7_6='  ';
+  MC_PLAN_TYPE_CD_7_7='  ';
+  MC_PLAN_TYPE_CD_7_8='  ';
+  MC_PLAN_TYPE_CD_7_9='  ';
+  MC_PLAN_TYPE_CD_7_10='  ';
+  MC_PLAN_TYPE_CD_7_11='  ';
+  MC_PLAN_TYPE_CD_7_12='  ';
+  MC_PLAN_TYPE_CD_8_1='  ';
+  MC_PLAN_TYPE_CD_8_2='  ';
+  MC_PLAN_TYPE_CD_8_3='  ';
+  MC_PLAN_TYPE_CD_8_4='  ';
+  MC_PLAN_TYPE_CD_8_5='  ';
+  MC_PLAN_TYPE_CD_8_6='  ';
+  MC_PLAN_TYPE_CD_8_7='  ';
+  MC_PLAN_TYPE_CD_8_8='  ';
+  MC_PLAN_TYPE_CD_8_9='  ';
+  MC_PLAN_TYPE_CD_8_10='  ';
+  MC_PLAN_TYPE_CD_8_11='  ';
+  MC_PLAN_TYPE_CD_8_12='  ';
+  MC_PLAN_TYPE_CD_9_1='  ';
+  MC_PLAN_TYPE_CD_9_2='  ';
+  MC_PLAN_TYPE_CD_9_3='  ';
+  MC_PLAN_TYPE_CD_9_4='  ';
+  MC_PLAN_TYPE_CD_9_5='  ';
+  MC_PLAN_TYPE_CD_9_6='  ';
+  MC_PLAN_TYPE_CD_9_7='  ';
+  MC_PLAN_TYPE_CD_9_8='  ';
+  MC_PLAN_TYPE_CD_9_9='  ';
+  MC_PLAN_TYPE_CD_9_10='  ';
+  MC_PLAN_TYPE_CD_9_11='  ';
+  MC_PLAN_TYPE_CD_9_12='  ';
+  MC_PLAN_TYPE_CD_10_1='  ';
+  MC_PLAN_TYPE_CD_10_2='  ';
+  MC_PLAN_TYPE_CD_10_3='  ';
+  MC_PLAN_TYPE_CD_10_4='  ';
+  MC_PLAN_TYPE_CD_10_5='  ';
+  MC_PLAN_TYPE_CD_10_6='  ';
+  MC_PLAN_TYPE_CD_10_7='  ';
+  MC_PLAN_TYPE_CD_10_8='  ';
+  MC_PLAN_TYPE_CD_10_9='  ';
+  MC_PLAN_TYPE_CD_10_10='  ';
+  MC_PLAN_TYPE_CD_10_11='  ';
+  MC_PLAN_TYPE_CD_10_12='  ';
+  MC_PLAN_TYPE_CD_11_1='  ';
+  MC_PLAN_TYPE_CD_11_2='  ';
+  MC_PLAN_TYPE_CD_11_3='  ';
+  MC_PLAN_TYPE_CD_11_4='  ';
+  MC_PLAN_TYPE_CD_11_5='  ';
+  MC_PLAN_TYPE_CD_11_6='  ';
+  MC_PLAN_TYPE_CD_11_7='  ';
+  MC_PLAN_TYPE_CD_11_8='  ';
+  MC_PLAN_TYPE_CD_11_9='  ';
+  MC_PLAN_TYPE_CD_11_10='  ';
+  MC_PLAN_TYPE_CD_11_11='  ';
+  MC_PLAN_TYPE_CD_11_12='  ';
+  MC_PLAN_TYPE_CD_12_1='  ';
+  MC_PLAN_TYPE_CD_12_2='  ';
+  MC_PLAN_TYPE_CD_12_3='  ';
+  MC_PLAN_TYPE_CD_12_4='  ';
+  MC_PLAN_TYPE_CD_12_5='  ';
+  MC_PLAN_TYPE_CD_12_6='  ';
+  MC_PLAN_TYPE_CD_12_7='  ';
+  MC_PLAN_TYPE_CD_12_8='  ';
+  MC_PLAN_TYPE_CD_12_9='  ';
+  MC_PLAN_TYPE_CD_12_10='  ';
+  MC_PLAN_TYPE_CD_12_11='  ';
+  MC_PLAN_TYPE_CD_12_12='  ';
+  MC_PLAN_TYPE_CD_13_1='  ';
+  MC_PLAN_TYPE_CD_13_2='  ';
+  MC_PLAN_TYPE_CD_13_3='  ';
+  MC_PLAN_TYPE_CD_13_4='  ';
+  MC_PLAN_TYPE_CD_13_5='  ';
+  MC_PLAN_TYPE_CD_13_6='  ';
+  MC_PLAN_TYPE_CD_13_7='  ';
+  MC_PLAN_TYPE_CD_13_8='  ';
+  MC_PLAN_TYPE_CD_13_9='  ';
+  MC_PLAN_TYPE_CD_13_10='  ';
+  MC_PLAN_TYPE_CD_13_11='  ';
+  MC_PLAN_TYPE_CD_13_12='  ';
+  MC_PLAN_TYPE_CD_14_1='  ';
+  MC_PLAN_TYPE_CD_14_2='  ';
+  MC_PLAN_TYPE_CD_14_3='  ';
+  MC_PLAN_TYPE_CD_14_4='  ';
+  MC_PLAN_TYPE_CD_14_5='  ';
+  MC_PLAN_TYPE_CD_14_6='  ';
+  MC_PLAN_TYPE_CD_14_7='  ';
+  MC_PLAN_TYPE_CD_14_8='  ';
+  MC_PLAN_TYPE_CD_14_9='  ';
+  MC_PLAN_TYPE_CD_14_10='  ';
+  MC_PLAN_TYPE_CD_14_11='  ';
+  MC_PLAN_TYPE_CD_14_12='  ';
+  MC_PLAN_TYPE_CD_15_1='  ';
+  MC_PLAN_TYPE_CD_15_2='  ';
+  MC_PLAN_TYPE_CD_15_3='  ';
+  MC_PLAN_TYPE_CD_15_4='  ';
+  MC_PLAN_TYPE_CD_15_5='  ';
+  MC_PLAN_TYPE_CD_15_6='  ';
+  MC_PLAN_TYPE_CD_15_7='  ';
+  MC_PLAN_TYPE_CD_15_8='  ';
+  MC_PLAN_TYPE_CD_15_9='  ';
+  MC_PLAN_TYPE_CD_15_10='  ';
+  MC_PLAN_TYPE_CD_15_11='  ';
+  MC_PLAN_TYPE_CD_15_12='  ';
+  MC_PLAN_TYPE_CD_16_1='  ';
+  MC_PLAN_TYPE_CD_16_2='  ';
+  MC_PLAN_TYPE_CD_16_3='  ';
+  MC_PLAN_TYPE_CD_16_4='  ';
+  MC_PLAN_TYPE_CD_16_5='  ';
+  MC_PLAN_TYPE_CD_16_6='  ';
+  MC_PLAN_TYPE_CD_16_7='  ';
+  MC_PLAN_TYPE_CD_16_8='  ';
+  MC_PLAN_TYPE_CD_16_9='  ';
+  MC_PLAN_TYPE_CD_16_10='  ';
+  MC_PLAN_TYPE_CD_16_11='  ';
+  MC_PLAN_TYPE_CD_16_12='  ';
+  MC_PLAN_TYPE_CD_2_3='07';
+  MC_PLAN_TYPE_CD_2_4='07';
+  MC_PLAN_TYPE_CD_2_5='07';
+  MC_PLAN_TYPE_CD_2_6='07';
+  MC_PLAN_TYPE_CD_2_7='07';
+  MC_PLAN_TYPE_CD_2_8='07';
+  MC_PLAN_TYPE_CD_2_9='07';
+  MC_PLAN_TYPE_CD_2_10='07';
+  MC_PLAN_TYPE_CD_2_11='07';
+  MC_PLAN_TYPE_CD_2_12='07';
+  MC_PLAN_TYPE_CD_1_1='18';
+  output;
+run;
+
+/* --- monthly indicators inner SELECT, month-count totals over it --- */
+proc sql;
+  create table mco as
+  select *,
+    %colsum(mco,        mco_mos,        12),
+    %colsum(mco_comp,   mco_comp_mos,   12),
+    %colsum(mco_noncomp,mco_noncomp_mos,12),
+    %colsum(mco_pccm,   mco_pccm_mos,   12)
+  from (select %MCO_CD
+               msis_id, submtg_state_cd
+        from mc_in);
+quit;
+
+proc print data=mco;
+  var msis_id mco_mos mco_comp_mos mco_pccm_mos mco_noncomp_mos;
+run;

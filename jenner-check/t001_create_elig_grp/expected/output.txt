@@ -1,0 +1,11 @@
+
+  Obs  msis_id  age  elig_grp_1  elig_grp_ltst
+-----  -------  ---  ----------  -------------
+    1  P001      45  A           A
+    2  P002      12  C           C
+    3  P003      70  O           O
+    4  P004      30  S           S
+    5  P005      16  C           C
+    6  P006      50  D           D
+    7  P007      72  N           N
+

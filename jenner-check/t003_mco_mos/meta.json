@@ -1,0 +1,8 @@
+{
+  "bundle": "t003_mco_mos",
+  "source_file": "2_create_mco_mos.sas",
+  "source_blob_sha": "05e671cbf639a8dcb702301f8ef2ae7f9a05b648",
+  "source_commit": "3885fddcd431f9bef78aaaf5abcb64940a38a7f3",
+  "tier": "real_data",
+  "notes": "Runs the %MCO_CD and %ColSum macros verbatim from 2_create_mco_mos.sas. %MCO_CD builds monthly managed-care indicators (comprehensive/PCCM/non-comprehensive/any) via GREATEST() over 16 monthly MC plan-type slots; %ColSum totals them into mco_mos / mco_comp_mos / mco_pccm_mos / mco_noncomp_mos. Original program computes ColSum totals in the same SELECT as MCO_CD (valid in Redshift, which permits alias reuse within one SELECT); here MCO_CD runs in an inner SELECT and ColSum is applied over it for standalone PROC SQL. Mock data is 3 TAF managed-care rows (16x12=192 plan-type columns, mostly blank) built in a DATA step; column names use single-digit suffixes to match macro token expansion. Only the data source and the subquery boundary differ from upstream."
+}
